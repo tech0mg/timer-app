@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<!--
+  収集カラム選択サイドバー（任意UI）
+  ------------------------------------------------------------
+  「設定」シートの内容を読み込み、チェックボックスで収集列を選択します。
+  保存すると「設定」シートに反映されます。
+  ※ このHTMLを使わず、設定シート上のチェックボックスで直接編集することも可能です。
+-->
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body { font-family: -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif; font-size: 13px; margin: 8px; color: #202124; }
+      h3 { margin: 12px 0 4px; font-size: 13px; border-bottom: 2px solid #1a73e8; padding-bottom: 2px; }
+      .row { display: flex; align-items: center; padding: 2px 0; }
+      .row label { margin-left: 6px; cursor: pointer; }
+      .name { color: #5f6368; font-size: 11px; margin-left: 4px; }
+      .toolbar { position: sticky; top: 0; background: #fff; padding: 6px 0; border-bottom: 1px solid #dadce0; }
+      button { background: #1a73e8; color: #fff; border: 0; border-radius: 4px; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+      button.secondary { background: #f1f3f4; color: #202124; }
+      .filter { width: 100%; box-sizing: border-box; padding: 6px; margin: 6px 0; border: 1px solid #dadce0; border-radius: 4px; }
+      #status { color: #188038; margin-left: 8px; }
+      .group-actions { font-size: 11px; margin: 2px 0 4px; }
+      .group-actions a { color: #1a73e8; cursor: pointer; margin-right: 8px; }
+      .empty { color: #5f6368; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <button onclick="save()">保存</button>
+      <button class="secondary" onclick="load()">再読込</button>
+      <span id="status"></span>
+    </div>
+    <input class="filter" id="filter" placeholder="列名でフィルタ..." oninput="applyFilter()">
+    <div id="content"><div class="empty">読み込み中...</div></div>
+
+    <script>
+      var DATA = [];
+
+      function load() {
+        document.getElementById('status').textContent = '';
+        google.script.run.withSuccessHandler(render).withFailureHandler(onErr).getConfigForSidebar();
+      }
+
+      function onErr(e) {
+        document.getElementById('content').innerHTML =
+          '<div class="empty">エラー: ' + (e && e.message ? e.message : e) + '</div>';
+      }
+
+      function render(groups) {
+        DATA = groups || [];
+        var html = '';
+        if (!DATA.length || !DATA.some(function (g) { return g && g.props && g.props.length; })) {
+          html = '<div class="empty">「設定」シートが空です。先にメニュー「② プロパティ一覧を更新」を実行してください。</div>';
+          document.getElementById('content').innerHTML = html;
+          return;
+        }
+        DATA.forEach(function (g, gi) {
+          html += '<h3>' + esc(g.label) + '</h3>';
+          html += '<div class="group-actions">'
+            + '<a onclick="toggleGroup(' + gi + ',true)">全て選択</a>'
+            + '<a onclick="toggleGroup(' + gi + ',false)">全て解除</a></div>';
+          g.props.forEach(function (p, pi) {
+            var id = 'c_' + gi + '_' + pi;
+            html += '<div class="row" data-search="' + esc((p.label + ' ' + p.name).toLowerCase()) + '">'
+              + '<input type="checkbox" id="' + id + '" data-key="' + esc(g.label + '||' + p.name) + '"'
+              + (p.checked ? ' checked' : '') + '>'
+              + '<label for="' + id + '">' + esc(p.label)
+              + '<span class="name">' + esc(p.name) + '</span></label></div>';
+          });
+        });
+        document.getElementById('content').innerHTML = html;
+      }
+
+      function toggleGroup(gi, val) {
+        var h3s = document.querySelectorAll('h3');
+        // グループ単位のチェックボックスをkeyのラベル部分で判定
+        var label = DATA[gi].label;
+        document.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
+          if (cb.getAttribute('data-key').indexOf(label + '||') === 0) cb.checked = val;
+        });
+      }
+
+      function applyFilter() {
+        var q = document.getElementById('filter').value.toLowerCase();
+        document.querySelectorAll('.row').forEach(function (row) {
+          var s = row.getAttribute('data-search') || '';
+          row.style.display = (!q || s.indexOf(q) !== -1) ? '' : 'none';
+        });
+      }
+
+      function save() {
+        var map = {};
+        document.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
+          map[cb.getAttribute('data-key')] = cb.checked;
+        });
+        document.getElementById('status').textContent = '保存中...';
+        google.script.run.withSuccessHandler(function (n) {
+          document.getElementById('status').textContent = '保存しました (' + n + '件更新)';
+        }).withFailureHandler(onErr).saveConfigFromSidebar(map);
+      }
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      load();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,2 @@
+# clasp のローカル設定（scriptId を含む個人設定）はコミットしない
+.clasp.json
